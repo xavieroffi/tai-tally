@@ -4,6 +4,8 @@
 
 Tap who won, how many tai and who discarded, and everyone's balance updates on every phone at the table. At the end of the night, the app tells you the fewest payments needed to settle up.
 
+<img src="demo/tai-tally-demo.gif" alt="Demo: logging in, starting a 50c/$1 table, logging a 2-tai win and a concealed kong, then settling up" width="320">
+
 ## Product thinking
 
 **Who it's for:** one regular mahjong group of up to 10 friends or family members, with 3–4 people at a table on any given night.
