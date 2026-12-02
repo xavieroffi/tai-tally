@@ -44,7 +44,12 @@ before(async () => {
   });
   await new Promise((resolve, reject) => {
     child.once('error', reject);
-    child.stdout.on('data', (d) => { if (String(d).includes('running')) resolve(); });
+    child.once('exit', (code) => reject(new Error(`server exited early (code ${code})`)));
+    child.stdout.on('data', (d) => {
+      if (!String(d).includes('running')) return;
+      child.removeAllListeners('exit');
+      resolve();
+    });
   });
   const cookies = [];
   for (const u of ['u1', 'u2', 'u3']) {
@@ -55,7 +60,7 @@ before(async () => {
   const made = await post('/tables', [['players', '2'], ['players', '3'], ...Object.entries({ name: 'T', base: '20', max_tai: '5', style: 'shooter' })]);
   assert.equal(made.status, 302, String(cookies));
   assert.match(location(made), /\/tables\/1$/);
-});
+}, { timeout: 15000 });
 
 after(async () => {
   if (child) {

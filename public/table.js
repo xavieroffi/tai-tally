@@ -39,6 +39,10 @@ document.addEventListener('submit', (e) => {
     button.disabled = true;
   }
 });
+// While a form is sending, keep the preview from re-enabling its button.
+document.addEventListener('change', (e) => {
+  if (e.target.form?.dataset.sending) e.stopImmediatePropagation();
+}, true);
 // Coming back with the Back button can show an old page with used-up tokens: load a fresh one.
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload();
@@ -63,7 +67,7 @@ function describe(lines) {
 
 function setPreview(form, el, lines) {
   el.innerHTML = lines ? describe(lines) : '';
-  form.querySelector('button').disabled = !lines || !!form.dataset.sending;
+  form.querySelector('button').disabled = !lines;
 }
 
 const win = document.getElementById('win-form');
