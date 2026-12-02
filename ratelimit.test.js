@@ -47,3 +47,20 @@ test('uses onLimit when given, and a default 429 otherwise', () => {
   const plain = rateLimit({ windowMs: 1000, max: 0 });
   assert.equal(hit(plain, 'a').status, 429);
 });
+
+test('take() counts and refund() gives an attempt back', () => {
+  const limiter = rateLimit({ windowMs: 1000, max: 2 });
+  const req = { ip: 'a' };
+  assert.equal(limiter.take(req), 0);
+  assert.equal(limiter.take(req), 0);
+  limiter.refund(req);
+  assert.equal(limiter.take(req), 0);
+  assert.ok(limiter.take(req) >= 1);
+});
+
+test('a key function can group attempts by something other than the IP', () => {
+  const limiter = rateLimit({ windowMs: 1000, max: 1, key: (req) => req.name });
+  assert.equal(limiter.take({ ip: 'a', name: 'zed' }), 0);
+  assert.ok(limiter.take({ ip: 'b', name: 'zed' }) >= 1);
+  assert.equal(limiter.take({ ip: 'a', name: 'amy' }), 0);
+});

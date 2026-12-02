@@ -6,6 +6,11 @@ export const GROUP_CODE = process.env.GROUP_CODE || 'MAHJONG';
 // True when the public default code is in use (fine for trying it out, not for real use).
 export const USING_DEFAULT_CODE = GROUP_CODE.toUpperCase() === 'MAHJONG';
 
+// Set TRUST_PROXY (true, a number of proxies, or an address like loopback) only if the app sits behind a
+// reverse proxy, so login limits see each visitor's real IP address instead of the proxy's.
+const proxy = process.env.TRUST_PROXY || '';
+export const TRUST_PROXY = proxy === 'true' ? true : /^\d+$/.test(proxy) ? Number(proxy) : proxy || false;
+
 // It's an app for ten: registration closes once the group is full.
 export const MAX_MEMBERS = 10;
 
