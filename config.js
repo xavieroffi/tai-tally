@@ -8,8 +8,15 @@ export const USING_DEFAULT_CODE = GROUP_CODE.toUpperCase() === 'MAHJONG';
 
 // Set TRUST_PROXY (true, a number of proxies, or an address like loopback) only if the app sits behind a
 // reverse proxy, so login limits see each visitor's real IP address instead of the proxy's.
-const proxy = process.env.TRUST_PROXY || '';
-export const TRUST_PROXY = proxy === 'true' ? true : /^\d+$/.test(proxy) ? Number(proxy) : proxy || false;
+// Turns the text into what Express wants: true/false, a number of proxies, or an address list as text.
+export function parseTrustProxy(value) {
+  const text = String(value ?? '').trim().toLowerCase();
+  if (['', 'false', 'no', '0'].includes(text)) return false;
+  if (['true', 'yes'].includes(text)) return true;
+  if (/^\d+$/.test(text)) return Number(text);
+  return String(value).trim();
+}
+export const TRUST_PROXY = parseTrustProxy(process.env.TRUST_PROXY);
 
 // It's an app for ten: registration closes once the group is full.
 export const MAX_MEMBERS = 10;

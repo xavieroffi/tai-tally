@@ -4,7 +4,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import net from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
+import { parseTrustProxy } from './config.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tai-auth-'));
 const dbFile = (name) => path.join(dir, name);
@@ -44,8 +46,29 @@ test('seed.js refuses to wipe a database that has users, unless --force', () => 
   assert.equal(run('--force').status, 0);
 });
 
+// Asks the system for a port nobody is using.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+test('TRUST_PROXY text is read case-insensitively', () => {
+  for (const off of [undefined, '', 'false', 'FALSE', 'no', '0']) assert.equal(parseTrustProxy(off), false);
+  for (const on of ['true', 'TRUE', 'True', 'yes']) assert.equal(parseTrustProxy(on), true);
+  assert.equal(parseTrustProxy('2'), 2);
+  assert.equal(parseTrustProxy('loopback'), 'loopback');
+  assert.equal(parseTrustProxy('10.0.0.0/8, 127.0.0.1'), '10.0.0.0/8, 127.0.0.1');
+});
+
 // Starts the real server on a temp database and runs `body(baseUrl)`.
-async function withServer(dbName, port, body) {
+async function withServer(dbName, body) {
+  const port = await freePort();
   const server = spawn(process.execPath, ['server.js'], {
     env: { ...process.env, DB_PATH: dbFile(dbName), PORT: String(port) },
     stdio: 'ignore',
@@ -70,7 +93,7 @@ const join = (base, username) => post(base, '/register', { display_name: usernam
 const where = (res) => res.headers.get('location');
 
 test('two joins at once with the same username: one wins, the other is "taken" (no 500)', async () => {
-  await withServer('race1.db', 3181, async (base) => {
+  await withServer('race1.db', async (base) => {
     const results = await Promise.all([join(base, 'dup'), join(base, 'dup')]);
     assert.deepEqual(results.map((r) => r.status), [302, 302]);
     assert.deepEqual(results.map(where).sort(), ['/', '/register?err=taken']);
@@ -80,7 +103,7 @@ test('two joins at once with the same username: one wins, the other is "taken" (
 test('joins at once cannot push the group past 10 members', async () => {
   const env = { ...process.env, DB_PATH: dbFile('race2.db') };
   assert.equal(spawnSync(process.execPath, ['seed.js'], { env }).status, 0); // 6 members already
-  await withServer('race2.db', 3182, async (base) => {
+  await withServer('race2.db', async (base) => {
     const results = await Promise.all(['a', 'b', 'c', 'd', 'e', 'f'].map((n) => join(base, `new${n}`)));
     const places = results.map(where);
     assert.equal(places.filter((p) => p === '/').length, 4);
@@ -89,7 +112,7 @@ test('joins at once cannot push the group past 10 members', async () => {
 });
 
 test('failed logins are limited per IP and per username; good logins do not use up the limit', async () => {
-  await withServer('limit.db', 3183, async (base) => {
+  await withServer('limit.db', async (base) => {
     await join(base, 'zed');
     for (let i = 0; i < 15; i++) {
       const ok = await post(base, '/login', { username: 'zed', password: 'secret1' });
