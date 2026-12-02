@@ -25,6 +25,29 @@ for (const tab of tabs) {
 const fromUrl = location.hash.slice(1);
 if ([...tabs].some((t) => t.dataset.tab === fromUrl)) showTab(fromUrl);
 
+// Lock a form while it sends, so a double tap can't save twice.
+// This listener runs last (bubble phase), after any confirm() handlers.
+document.addEventListener('submit', (e) => {
+  const form = e.target;
+  if (e.defaultPrevented || !form.matches('main form[method="post"]')) return;
+  if (form.dataset.sending) return e.preventDefault();
+  form.dataset.sending = '1';
+  const button = form.querySelector('button');
+  if (button) {
+    button.dataset.label = button.textContent;
+    button.textContent = 'Saving…';
+    button.disabled = true;
+  }
+});
+// While a form is sending, keep the preview from re-enabling its button.
+document.addEventListener('change', (e) => {
+  if (e.target.form?.dataset.sending) e.stopImmediatePropagation();
+}, true);
+// Coming back with the Back button can show an old page with used-up tokens: load a fresh one.
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload();
+});
+
 const picked = (form, name) => form.querySelector(`input[name="${name}"]:checked`)?.value ?? null;
 
 // Hide a player's own chip where it makes no sense (you can't pay yourself).

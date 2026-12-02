@@ -78,16 +78,28 @@ export function closeTable(id) {
   db.prepare("UPDATE mj_tables SET status = 'closed', closed_at = datetime('now') WHERE id = ?").run(id);
 }
 
-// Save one payout and the money it moves.
-export function recordPayout(tableId, label, userId, lines) {
+// Save one payout and the money it moves. A form token can only be used once:
+// saving again with the same token returns the first payout with duplicate: true.
+// A token that was used for a payout that's since been undone, or by someone else
+// or on another table, comes back as { stale: true } and nothing is saved.
+export function recordPayout(tableId, label, userId, lines, token = null) {
   return transaction(() => {
+    if (token) {
+      const used = db.prepare('SELECT * FROM used_tokens WHERE token = ?').get(token);
+      if (used) {
+        const stillThere = used.table_id === tableId && used.user_id === userId
+          && db.prepare('SELECT 1 FROM payouts WHERE id = ?').get(used.payout_id);
+        return stillThere ? { id: used.payout_id, duplicate: true } : { stale: true };
+      }
+    }
     const { lastInsertRowid } = db
-      .prepare('INSERT INTO payouts (table_id, label, created_by) VALUES (?, ?, ?)')
-      .run(tableId, label, userId);
+      .prepare('INSERT INTO payouts (table_id, label, created_by, form_token) VALUES (?, ?, ?, ?)')
+      .run(tableId, label, userId, token);
     const payoutId = Number(lastInsertRowid);
     const insert = db.prepare('INSERT INTO payout_lines (payout_id, from_id, to_id, cents) VALUES (?, ?, ?, ?)');
     for (const l of lines) insert.run(payoutId, l.from, l.to, l.cents);
-    return payoutId;
+    if (token) db.prepare('INSERT INTO used_tokens (token, table_id, user_id, payout_id) VALUES (?, ?, ?, ?)').run(token, tableId, userId, payoutId);
+    return { id: payoutId, duplicate: false };
   });
 }
 
@@ -105,6 +117,16 @@ export function lastPayoutBy(tableId, userId) {
 
 export function deletePayout(payoutId) {
   db.prepare('DELETE FROM payouts WHERE id = ?').run(payoutId);
+}
+
+// Undo only if payoutId is still your last entry on this table. Returns true if it was deleted.
+export function deleteLastPayoutIf(tableId, userId, payoutId) {
+  return transaction(() => {
+    const last = lastPayoutBy(tableId, userId);
+    if (!last || last.id !== payoutId) return false;
+    deletePayout(last.id);
+    return true;
+  });
 }
 
 // Everyone's net winnings across every table they've played.

@@ -1,4 +1,5 @@
 // The HTML for every page. Plain template strings: no build step needed.
+import crypto from 'node:crypto';
 import { money, shortMoney, stakeLabel, taiValue, unitValue, settleUp } from './public/payouts.js';
 import { CATEGORIES } from './config.js';
 
@@ -21,6 +22,8 @@ const ERRORS = {
   incomplete: 'Something was missing. Pick each option and try again.',
   amount: 'Enter an amount above $0.',
   nothing: 'You have nothing to undo here.',
+  stale: 'This page was out of date, so nothing was saved. Check the balances and try again.',
+  undostale: 'Your last entry changed since this page loaded, so nothing was undone. Check it and try again.',
 };
 
 function alertBox(err) {
@@ -216,7 +219,7 @@ function chips(name, options, { required = true } = {}) {
   </div>`;
 }
 
-export function tablePage({ user, t, isSeated, isHost, err, done, undone, savedSettings, myLast }) {
+export function tablePage({ user, t, isSeated, isHost, err, done, undone, savedSettings, myLast, duplicate }) {
   const open = t.status === 'open';
   const nameOf = (id) => esc(t.players.find((p) => p.id === id)?.name);
   const people = t.players.map((p) => ({ value: p.id, label: esc(p.name) }));
@@ -225,7 +228,7 @@ export function tablePage({ user, t, isSeated, isHost, err, done, undone, savedS
   let flash = '';
   if (done) {
     const total = done.lines.reduce((s, l) => s + l.cents, 0);
-    flash = `<p class="flash">Saved: ${esc(done.label)} · ${nameOf(done.lines[0]?.to)} +${money(total)}</p>`;
+    flash = `<p class="flash">${duplicate ? 'Already saved (not logged twice)' : 'Saved'}: ${esc(done.label)} · ${nameOf(done.lines[0]?.to)} +${money(total)}</p>`;
   } else if (undone) flash = '<p class="flash">Undone.</p>';
   else if (savedSettings) flash = '<p class="flash">Settings saved.</p>';
 
@@ -247,6 +250,7 @@ export function tablePage({ user, t, isSeated, isHost, err, done, undone, savedS
   </div>
 
   <form method="post" action="/tables/${t.id}/win" class="panel active" data-panel="win" id="win-form">
+    <input type="hidden" name="token" value="${crypto.randomUUID()}">
     <h3>Who won?</h3>
     ${chips('winner', people)}
     <h3>How many tai?</h3>
@@ -261,6 +265,7 @@ export function tablePage({ user, t, isSeated, isHost, err, done, undone, savedS
   </form>
 
   <form method="post" action="/tables/${t.id}/bonus" class="panel" data-panel="bonus" id="bonus-form">
+    <input type="hidden" name="token" value="${crypto.randomUUID()}">
     ${t.bonuses.length ? `
     <h3>1. What happened?</h3>
     ${CATEGORIES.map((cat) => {
@@ -289,6 +294,7 @@ export function tablePage({ user, t, isSeated, isHost, err, done, undone, savedS
   </form>
 
   <form method="post" action="/tables/${t.id}/other" class="panel stack" data-panel="other" id="other-form">
+    <input type="hidden" name="token" value="${crypto.randomUUID()}">
     <p class="muted small">For anything else your table plays, like a penalty or a side bet.</p>
     <label>Who pays?
       <select name="from" required><option value="">Choose…</option>${people.map((p) => `<option value="${p.value}">${p.label}</option>`).join('')}</select>
@@ -305,7 +311,7 @@ export function tablePage({ user, t, isSeated, isHost, err, done, undone, savedS
 ${myLast ? `
 <form method="post" action="/tables/${t.id}/undo" class="undo card" onsubmit="return confirm('Undo your last entry?')">
   <span class="small">Your last entry<br><b>${esc(myLast.label)}</b></span>
-  <button class="btn ghost">Undo</button>
+  <input type="hidden" name="payout_id" value="${myLast.id}"><button class="btn ghost">Undo</button>
 </form>` : ''}`;
 
   return layout({
