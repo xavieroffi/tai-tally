@@ -3,10 +3,11 @@ import express from 'express';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GROUP_CODE, MAX_MEMBERS, PORT, STAKES, MAX_TAI_OPTIONS, DEFAULT_BONUSES, CATEGORIES } from './config.js';
+import { GROUP_CODE, USING_DEFAULT_CODE, TRUST_PROXY, MAX_MEMBERS, PORT, STAKES, MAX_TAI_OPTIONS, DEFAULT_BONUSES, CATEGORIES } from './config.js';
 import { hashPassword, verifyPassword, startSession, endSession, loadUser, requireLogin } from './auth.js';
 import * as model from './model.js';
 import * as views from './views.js';
+import { rateLimit } from './ratelimit.js';
 import { winLines, bonusLines, money } from './public/payouts.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -17,16 +18,41 @@ app.use(loadUser);
 
 // ---------- Joining and logging in ----------
 
+app.set('trust proxy', TRUST_PROXY); // false unless TRUST_PROXY is set
+
+// Stops password-guessing and floods: 10 attempts per 15 minutes from each IP address.
+// For logins only failed attempts use up the limit, and each username has its own limit too,
+// so changing IP address doesn't help someone guess one person's password.
+const attemptWindowMs = 15 * 60 * 1000;
+const maxAttempts = 10;
+const loginByIp = rateLimit({ windowMs: attemptWindowMs, max: maxAttempts });
+const loginByName = rateLimit({
+  windowMs: attemptWindowMs, max: maxAttempts,
+  key: (req) => String(req.body.username || '').trim().toLowerCase().slice(0, 60),
+});
+// A fixed hash to check against when the username doesn't exist, so both cases take the same time.
+const DUMMY_HASH = await hashPassword('not-a-real-password');
+const limitRegister = rateLimit({
+  windowMs: attemptWindowMs, max: maxAttempts,
+  onLimit: (req, res) => res.status(429).send(
+    views.registerPage({ err: 'slow', memberCount: model.memberCount(), maxMembers: MAX_MEMBERS })),
+});
+
 app.get('/login', (req, res) => {
   if (req.user) return res.redirect('/');
   res.send(views.loginPage({ err: req.query.err }));
 });
 
-app.post('/login', (req, res) => {
+app.post('/login', async (req, res) => {
+  // Count the attempt up front (so a burst can't sneak past), and give it back if the login works.
+  const wait = Math.max(loginByIp.take(req), loginByName.take(req));
+  if (wait) return res.set('Retry-After', String(wait)).status(429).send(views.loginPage({ err: 'slow' }));
+
   const user = model.findUserByUsername(String(req.body.username || '').trim());
-  if (!user || !verifyPassword(String(req.body.password || ''), user.password_hash)) {
-    return res.redirect('/login?err=login');
-  }
+  const ok = await verifyPassword(String(req.body.password || ''), user ? user.password_hash : DUMMY_HASH);
+  if (!user || !ok) return res.redirect('/login?err=login');
+  loginByIp.refund(req);
+  loginByName.refund(req);
   startSession(res, user.id);
   res.redirect('/');
 });
@@ -36,7 +62,7 @@ app.get('/register', (req, res) => {
   res.send(views.registerPage({ err: req.query.err, memberCount: model.memberCount(), maxMembers: MAX_MEMBERS }));
 });
 
-app.post('/register', (req, res) => {
+app.post('/register', limitRegister, async (req, res) => {
   const displayName = String(req.body.display_name || '').trim().slice(0, 30);
   const username = String(req.body.username || '').trim().slice(0, 30);
   const password = String(req.body.password || '');
@@ -44,11 +70,20 @@ app.post('/register', (req, res) => {
 
   if (!displayName || !username) return res.redirect('/register?err=missing');
   if (code.toUpperCase() !== GROUP_CODE.toUpperCase()) return res.redirect('/register?err=code');
-  if (model.memberCount() >= MAX_MEMBERS) return res.redirect('/register?err=full');
   if (password.length < 6) return res.redirect('/register?err=short');
-  if (model.findUserByUsername(username)) return res.redirect('/register?err=taken');
 
-  const id = model.createUser({ username, displayName, passwordHash: hashPassword(password) });
+  // Hashing takes a moment, so other joins can run meanwhile: check "full" and "taken"
+  // after it, and insert straight away with nothing awaited in between.
+  const passwordHash = await hashPassword(password);
+  if (model.memberCount() >= MAX_MEMBERS) return res.redirect('/register?err=full');
+  if (model.findUserByUsername(username)) return res.redirect('/register?err=taken');
+  let id;
+  try {
+    id = model.createUser({ username, displayName, passwordHash });
+  } catch (e) {
+    if (/UNIQUE/.test(String(e.message))) return res.redirect('/register?err=taken');
+    throw e;
+  }
   startSession(res, id);
   res.redirect('/');
 });
@@ -269,6 +304,10 @@ app.use((req, res) => res.status(404).send(views.notFoundPage({ user: req.user }
 // Listen on every network address, so phones on the same Wi-Fi can join.
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Tai Tally is running at http://localhost:${PORT}`);
+  if (USING_DEFAULT_CODE) {
+    console.log('\n!! WARNING: the group code is the public default ("MAHJONG"). Anyone who can reach this app can join.');
+    console.log('!! Set your own before real use, e.g. in PowerShell:  $env:GROUP_CODE = "something-secret"; npm start\n');
+  }
   for (const nets of Object.values(os.networkInterfaces())) {
     for (const net of nets ?? []) {
       if (net.family === 'IPv4' && !net.internal) console.log(`  On your phone (same Wi-Fi): http://${net.address}:${PORT}`);

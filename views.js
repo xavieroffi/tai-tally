@@ -8,6 +8,7 @@ export const esc = (s) =>
 
 const ERRORS = {
   login: 'Wrong username or password.',
+  slow: 'Too many attempts. Please wait a few minutes and try again.',
   code: "That group code isn't right. Ask whoever runs the group.",
   taken: 'That username is taken. Try another.',
   full: 'The group is full (10 members).',

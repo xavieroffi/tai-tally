@@ -1,21 +1,24 @@
 // Logging in: password hashing and login cookies.
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import { db } from './db.js';
+
+const scrypt = promisify(crypto.scrypt); // the async version, so logins don't freeze the app
 
 const COOKIE = 'tt_session';
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // stay logged in for 30 days
 
 // Passwords are never stored as-is: we keep a random salt plus a scrypt hash.
-export function hashPassword(password) {
+export async function hashPassword(password) {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(password, salt, 64);
+  const hash = await scrypt(password, salt, 64);
   return `${salt.toString('hex')}:${hash.toString('hex')}`;
 }
 
-export function verifyPassword(password, stored) {
+export async function verifyPassword(password, stored) {
   const [saltHex, hashHex] = stored.split(':');
   const expected = Buffer.from(hashHex, 'hex');
-  const actual = crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), 64);
+  const actual = await scrypt(password, Buffer.from(saltHex, 'hex'), 64);
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
 
