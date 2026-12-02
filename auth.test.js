@@ -63,6 +63,7 @@ test('TRUST_PROXY text is read case-insensitively', () => {
   for (const on of ['true', 'TRUE', 'True', 'yes']) assert.equal(parseTrustProxy(on), true);
   assert.equal(parseTrustProxy('2'), 2);
   assert.equal(parseTrustProxy('loopback'), 'loopback');
+  assert.equal(parseTrustProxy('Loopback'), 'loopback');
   assert.equal(parseTrustProxy('10.0.0.0/8, 127.0.0.1'), '10.0.0.0/8, 127.0.0.1');
 });
 

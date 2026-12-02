@@ -14,7 +14,7 @@ export function parseTrustProxy(value) {
   if (['', 'false', 'no', '0'].includes(text)) return false;
   if (['true', 'yes'].includes(text)) return true;
   if (/^\d+$/.test(text)) return Number(text);
-  return String(value).trim();
+  return text; // lowercase: Express's named ranges like loopback are case-sensitive
 }
 export const TRUST_PROXY = parseTrustProxy(process.env.TRUST_PROXY);
 
