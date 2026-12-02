@@ -52,14 +52,20 @@ You need [Node.js](https://nodejs.org) 22.5 or newer, because the app uses Node'
 
 ```powershell
 npm install
-npm run seed     # optional: 6 demo players + one finished night (wipes existing data)
+npm run seed     # optional: 6 demo players + one finished night (only on an empty database)
 npm start
 ```
 
 Open http://localhost:3000. The terminal also prints an address like `http://192.168.x.x:3000`: open that on phones connected to the same Wi-Fi. Windows may ask you to allow Node through the firewall the first time.
 
 - **Demo accounts** (after `npm run seed`): `alex`, `ben`, `cheryl`, `dan`, `ella`, `farid`. Password: `mahjong123`
-- **Group code** for new members to join: `MAHJONG`. Change it in `config.js` or start the app with a `GROUP_CODE` environment variable.
+- **Group code** for new members to join: the default `MAHJONG` is only for trying it out. It's public, so change it before real use by starting the app with a `GROUP_CODE` environment variable (the app prints a warning while the default is in use). Logging in and joining are limited to 10 attempts per 15 minutes per device.
+
+```powershell
+$env:GROUP_CODE = "something-secret"; npm start
+```
+
+- **Re-seeding:** `npm run seed` refuses to run if the database already has users. Use `npm run seed -- --force` to wipe everything and re-seed.
 
 ```powershell
 npm test         # checks the payout maths
