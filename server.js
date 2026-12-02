@@ -183,6 +183,8 @@ app.post('/tables/:id/close', withTable, hostOnly, (req, res) => {
 
 app.get('/tables/:id', withTable, (req, res) => {
   const t = req.table;
+  // Never reuse a cached page: its form tokens are one-time.
+  res.set('Cache-Control', 'no-store');
   res.send(views.tablePage({
     user: req.user,
     t,
@@ -201,7 +203,8 @@ app.get('/tables/:id', withTable, (req, res) => {
 
 // After saving, go back to the same tab (#win, #bonus or #other).
 function save(req, res, label, lines, tab) {
-  const { id, duplicate } = model.recordPayout(req.table.id, label, req.user.id, lines, req.body.token);
+  const { id, duplicate, stale } = model.recordPayout(req.table.id, label, req.user.id, lines, req.body.token);
+  if (stale) return res.redirect(`/tables/${req.table.id}?err=stale`);
   res.redirect(`/tables/${req.table.id}?done=${id}${duplicate ? '&dup=1' : ''}#${tab}`);
 }
 
@@ -268,6 +271,8 @@ app.post('/tables/:id/other', withTable, canLogMoney, needToken, (req, res) => {
 app.post('/tables/:id/undo', withTable, canLogMoney, (req, res) => {
   const last = model.lastPayoutBy(req.table.id, req.user.id);
   if (!last) return res.redirect(`/tables/${req.table.id}?err=nothing`);
+  // A page from before this deploy has no payout_id.
+  if (!/^\d+$/.test(String(req.body.payout_id || ''))) return res.redirect(`/tables/${req.table.id}?err=stale`);
   // Only undo the entry the page showed; if it's gone or changed, do nothing.
   if (!model.deleteLastPayoutIf(req.table.id, req.user.id, Number(req.body.payout_id))) {
     return res.redirect(`/tables/${req.table.id}?err=undostale`);

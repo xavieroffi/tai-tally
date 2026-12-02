@@ -61,3 +61,22 @@ test('undo with a stale id deletes nothing, with the current id deletes it', () 
   assert.equal(model.deleteLastPayoutIf(tableId, b, newest), false);
   assert.equal(count(), before - 1);
 });
+
+test('a token used on another table or by another user is stale, not an error', () => {
+  const other = model.createTable({
+    hostId: a, name: 'Other', base: 20, maxTai: 5, shooterPaysAll: true, playerIds: [a, b, c], bonuses: [],
+  });
+  model.recordPayout(tableId, 'win', a, lines, 'tok-x');
+  const before = count();
+  assert.equal(model.recordPayout(other, 'win', a, lines, 'tok-x').stale, true);
+  assert.equal(model.recordPayout(tableId, 'win', b, lines, 'tok-x').stale, true);
+  assert.equal(count(), before);
+});
+
+test('a token stays used after its payout is undone', () => {
+  const first = model.recordPayout(tableId, 'win', c, lines, 'tok-undo');
+  assert.equal(model.deleteLastPayoutIf(tableId, c, first.id), true);
+  const before = count();
+  assert.equal(model.recordPayout(tableId, 'win', c, lines, 'tok-undo').stale, true);
+  assert.equal(count(), before);
+});

@@ -67,6 +67,14 @@ db.exec(`
     form_token TEXT
   );
 
+  -- Form tokens that have been used, kept even if the payout is undone (so a late retry can't re-save).
+  CREATE TABLE IF NOT EXISTS used_tokens (
+    token     TEXT PRIMARY KEY,
+    table_id  INTEGER NOT NULL,
+    user_id   INTEGER NOT NULL,
+    payout_id INTEGER NOT NULL
+  );
+
   -- The money each payout moves: who pays whom, and how much.
   CREATE TABLE IF NOT EXISTS payout_lines (
     id        INTEGER PRIMARY KEY,

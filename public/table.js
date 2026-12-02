@@ -27,7 +27,6 @@ if ([...tabs].some((t) => t.dataset.tab === fromUrl)) showTab(fromUrl);
 
 // Lock a form while it sends, so a double tap can't save twice.
 // This listener runs last (bubble phase), after any confirm() handlers.
-const postForms = () => document.querySelectorAll('main form[method="post"]');
 document.addEventListener('submit', (e) => {
   const form = e.target;
   if (e.defaultPrevented || !form.matches('main form[method="post"]')) return;
@@ -40,16 +39,9 @@ document.addEventListener('submit', (e) => {
     button.disabled = true;
   }
 });
-// Coming back with the Back button can show the locked page again: unlock it.
+// Coming back with the Back button can show an old page with used-up tokens: load a fresh one.
 window.addEventListener('pageshow', (e) => {
-  if (!e.persisted) return;
-  for (const form of postForms()) {
-    delete form.dataset.sending;
-    const button = form.querySelector('button');
-    if (button?.dataset.label) button.textContent = button.dataset.label;
-    if (button) button.disabled = false;
-    form.dispatchEvent(new Event('change', { bubbles: true }));
-  }
+  if (e.persisted) location.reload();
 });
 
 const picked = (form, name) => form.querySelector(`input[name="${name}"]:checked`)?.value ?? null;
@@ -71,7 +63,7 @@ function describe(lines) {
 
 function setPreview(form, el, lines) {
   el.innerHTML = lines ? describe(lines) : '';
-  form.querySelector('button').disabled = !lines;
+  form.querySelector('button').disabled = !lines || !!form.dataset.sending;
 }
 
 const win = document.getElementById('win-form');

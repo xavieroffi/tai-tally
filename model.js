@@ -80,12 +80,17 @@ export function closeTable(id) {
 
 // Save one payout and the money it moves. A form token can only be used once:
 // saving again with the same token returns the first payout with duplicate: true.
+// A token that was used for a payout that's since been undone, or by someone else
+// or on another table, comes back as { stale: true } and nothing is saved.
 export function recordPayout(tableId, label, userId, lines, token = null) {
   return transaction(() => {
     if (token) {
-      const existing = db.prepare('SELECT id FROM payouts WHERE form_token = ? AND table_id = ? AND created_by = ?')
-        .get(token, tableId, userId);
-      if (existing) return { id: existing.id, duplicate: true };
+      const used = db.prepare('SELECT * FROM used_tokens WHERE token = ?').get(token);
+      if (used) {
+        const stillThere = used.table_id === tableId && used.user_id === userId
+          && db.prepare('SELECT 1 FROM payouts WHERE id = ?').get(used.payout_id);
+        return stillThere ? { id: used.payout_id, duplicate: true } : { stale: true };
+      }
     }
     const { lastInsertRowid } = db
       .prepare('INSERT INTO payouts (table_id, label, created_by, form_token) VALUES (?, ?, ?, ?)')
@@ -93,6 +98,7 @@ export function recordPayout(tableId, label, userId, lines, token = null) {
     const payoutId = Number(lastInsertRowid);
     const insert = db.prepare('INSERT INTO payout_lines (payout_id, from_id, to_id, cents) VALUES (?, ?, ?, ?)');
     for (const l of lines) insert.run(payoutId, l.from, l.to, l.cents);
+    if (token) db.prepare('INSERT INTO used_tokens (token, table_id, user_id, payout_id) VALUES (?, ?, ?, ?)').run(token, tableId, userId, payoutId);
     return { id: payoutId, duplicate: false };
   });
 }
