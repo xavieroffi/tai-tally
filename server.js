@@ -12,6 +12,16 @@ import { winLines, bonusLines, money } from './public/payouts.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(express.urlencoded({ extended: false }));
+// Security headers: scripts and styles only from our own files, and no framing.
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
+  });
+  next();
+});
 app.use(express.static(path.join(here, 'public')));
 app.use(loadUser);
 
