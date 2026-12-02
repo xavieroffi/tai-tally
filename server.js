@@ -191,6 +191,7 @@ app.get('/tables/:id', withTable, (req, res) => {
     err: req.query.err,
     done: req.query.done ? model.getPayout(t.id, Number(req.query.done)) : null,
     undone: req.query.undone === '1',
+    duplicate: req.query.dup === '1',
     savedSettings: req.query.saved === 'settings',
     myLast: req.isSeated ? model.lastPayoutBy(t.id, req.user.id) : null,
   }));
@@ -200,15 +201,22 @@ app.get('/tables/:id', withTable, (req, res) => {
 
 // After saving, go back to the same tab (#win, #bonus or #other).
 function save(req, res, label, lines, tab) {
-  const id = model.recordPayout(req.table.id, label, req.user.id, lines);
-  res.redirect(`/tables/${req.table.id}?done=${id}#${tab}`);
+  const { id, duplicate } = model.recordPayout(req.table.id, label, req.user.id, lines, req.body.token);
+  res.redirect(`/tables/${req.table.id}?done=${id}${duplicate ? '&dup=1' : ''}#${tab}`);
+}
+
+// Every save form carries a one-time token. No token means an old page from before
+// tokens existed, so don't guess: ask them to look again.
+function needToken(req, res, next) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(req.body.token || ''))) return res.redirect(`/tables/${req.table.id}?err=stale`);
+  next();
 }
 
 function nameOf(table, id) {
   return table.players.find((p) => p.id === id)?.name;
 }
 
-app.post('/tables/:id/win', withTable, canLogMoney, (req, res) => {
+app.post('/tables/:id/win', withTable, canLogMoney, needToken, (req, res) => {
   const t = req.table;
   const winner = Number(req.body.winner);
   const tai = Number(req.body.tai);
@@ -230,7 +238,7 @@ app.post('/tables/:id/win', withTable, canLogMoney, (req, res) => {
   save(req, res, `${nameOf(t, winner)} won ${tai} tai (${how})`, lines, 'win');
 });
 
-app.post('/tables/:id/bonus', withTable, canLogMoney, (req, res) => {
+app.post('/tables/:id/bonus', withTable, canLogMoney, needToken, (req, res) => {
   const t = req.table;
   const bonus = t.bonuses.find((b) => b.id === Number(req.body.bonus));
   if (!bonus) return res.redirect(`/tables/${t.id}?err=incomplete`);
@@ -245,7 +253,7 @@ app.post('/tables/:id/bonus', withTable, canLogMoney, (req, res) => {
   save(req, res, `${nameOf(t, collector)}: ${bonus.name}`, lines, 'bonus');
 });
 
-app.post('/tables/:id/other', withTable, canLogMoney, (req, res) => {
+app.post('/tables/:id/other', withTable, canLogMoney, needToken, (req, res) => {
   const t = req.table;
   const from = Number(req.body.from);
   const to = Number(req.body.to);
@@ -260,7 +268,10 @@ app.post('/tables/:id/other', withTable, canLogMoney, (req, res) => {
 app.post('/tables/:id/undo', withTable, canLogMoney, (req, res) => {
   const last = model.lastPayoutBy(req.table.id, req.user.id);
   if (!last) return res.redirect(`/tables/${req.table.id}?err=nothing`);
-  model.deletePayout(last.id);
+  // Only undo the entry the page showed; if it's gone or changed, do nothing.
+  if (!model.deleteLastPayoutIf(req.table.id, req.user.id, Number(req.body.payout_id))) {
+    return res.redirect(`/tables/${req.table.id}?err=undostale`);
+  }
   res.redirect(`/tables/${req.table.id}?undone=1`);
 });
 

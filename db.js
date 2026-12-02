@@ -63,7 +63,8 @@ db.exec(`
     table_id   INTEGER NOT NULL REFERENCES mj_tables(id) ON DELETE CASCADE,
     label      TEXT NOT NULL,
     created_by INTEGER NOT NULL REFERENCES users(id),
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    form_token TEXT
   );
 
   -- The money each payout moves: who pays whom, and how much.
@@ -81,6 +82,14 @@ const bonusColumns = db.prepare('PRAGMA table_info(bonus_types)').all().map((c) 
 if (!bonusColumns.includes('category')) {
   db.exec("ALTER TABLE bonus_types ADD COLUMN category TEXT NOT NULL DEFAULT 'other'");
 }
+
+// Older databases have no form_token on payouts (it stops a double tap saving twice).
+const payoutColumns = db.prepare('PRAGMA table_info(payouts)').all().map((c) => c.name);
+if (!payoutColumns.includes('form_token')) {
+  db.exec('ALTER TABLE payouts ADD COLUMN form_token TEXT');
+}
+// Each form token can be used once (old rows have none, which is fine).
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS payouts_form_token ON payouts(form_token)');
 
 // Run several writes so they either all happen or none do.
 export function transaction(fn) {
