@@ -37,6 +37,7 @@ function layout({ title, user, body, script = '' }) {
   <title>${esc(title)} · Tai Tally</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <script src="/confirm.js" defer></script>
 </head>
 <body>
   <header class="top">

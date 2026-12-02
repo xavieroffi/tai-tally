@@ -90,10 +90,3 @@ if (bonus && document.getElementById('bonus-preview')) {
   bonus.addEventListener('change', update);
   update();
 }
-
-// Ask before the Undo and End night buttons go through (the page's CSP blocks inline handlers)
-for (const form of document.querySelectorAll('form[data-confirm]')) {
-  form.addEventListener('submit', (e) => {
-    if (!confirm(form.dataset.confirm)) e.preventDefault();
-  });
-}

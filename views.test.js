@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { tablePage } from './views.js';
 
 const evil = '<img src=x onerror=alert(1)>';
@@ -25,4 +26,13 @@ test('table page has no inline event handlers (the CSP would block them)', () =>
   assert.ok(!/\sonsubmit=/.test(html));
   assert.ok(html.includes('data-confirm="Undo your last entry?"'));
   assert.ok(html.includes('data-confirm="End the night?'));
+});
+
+test('layout loads the confirm script so Undo / End night always ask first', () => {
+  assert.ok(page({ label: 'Win' }).includes('<script src="/confirm.js" defer></script>'));
+});
+
+test('table.js never writes HTML strings into the page', () => {
+  const src = readFileSync(new URL('./public/table.js', import.meta.url), 'utf8');
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML/.test(src));
 });

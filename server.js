@@ -12,6 +12,7 @@ import { winLines, bonusLines, money } from './public/payouts.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(express.urlencoded({ extended: false }));
+app.disable('x-powered-by');
 // Security headers: scripts and styles only from our own files, and no framing.
 app.use((req, res, next) => {
   res.set({
