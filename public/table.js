@@ -59,14 +59,17 @@ function hidePlayer(form, name, playerId) {
   }
 }
 
+// Built from DOM nodes, not an HTML string, so player names can never run as markup.
 function describe(lines) {
   const total = lines.reduce((s, l) => s + l.cents, 0);
   const who = lines.map((l) => `${nameOf(l.from)} ${money(l.cents)}`).join(' · ');
-  return `<b>${nameOf(lines[0].to)} +${money(total)}</b><br>${who}`;
+  const head = document.createElement('b');
+  head.textContent = `${nameOf(lines[0].to)} +${money(total)}`;
+  return [head, document.createElement('br'), who];
 }
 
 function setPreview(form, el, lines) {
-  el.innerHTML = lines ? describe(lines) : '';
+  el.replaceChildren(...(lines ? describe(lines) : []));
   form.querySelector('button').disabled = !lines;
 }
 

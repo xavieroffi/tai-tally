@@ -41,6 +41,7 @@ function layout({ title, user, body, script = '' }) {
   <title>${esc(title)} · Tai Tally</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <script src="/confirm.js" defer></script>
 </head>
 <body>
   <header class="top">
@@ -309,7 +310,7 @@ export function tablePage({ user, t, isSeated, isHost, err, done, undone, savedS
 </section>
 
 ${myLast ? `
-<form method="post" action="/tables/${t.id}/undo" class="undo card" onsubmit="return confirm('Undo your last entry?')">
+<form method="post" action="/tables/${t.id}/undo" class="undo card" data-confirm="Undo your last entry?">
   <span class="small">Your last entry<br><b>${esc(myLast.label)}</b></span>
   <input type="hidden" name="payout_id" value="${myLast.id}"><button class="btn ghost">Undo</button>
 </form>` : ''}`;
@@ -348,7 +349,7 @@ ${!open ? '<p class="card notice">This night has ended. The money is locked.</p>
 ${isHost && open ? `
 <div class="host-tools">
   <a class="btn ghost" href="/tables/${t.id}/edit">Table settings</a>
-  <form method="post" action="/tables/${t.id}/close" onsubmit="return confirm('End the night? Balances will be locked and nobody can change them.')">
+  <form method="post" action="/tables/${t.id}/close" data-confirm="End the night? Balances will be locked and nobody can change them.">
     <button class="btn danger">End night</button>
   </form>
 </div>` : ''}`,
